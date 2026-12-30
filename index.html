@@ -1,0 +1,30 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CHANGEGUARD AI</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#050a16;color:#dbe7ff;font:16px ui-monospace,monospace;background-image:linear-gradient(#22d3ee0d 1px,transparent 1px),linear-gradient(90deg,#22d3ee0d 1px,transparent 1px);background-size:40px 40px;animation:grid 8s linear infinite}
+@keyframes grid{to{background-position:40px 40px}}@keyframes up{from{opacity:0;transform:translateY(30px)}}@keyframes glow{50%{box-shadow:0 0 35px currentColor}}@keyframes scan{from{top:0}to{top:100%}}
+main{max-width:1000px;margin:auto;padding:20px}h1{font-size:clamp(28px,6vw,54px);text-align:center;color:#22d3ee;text-shadow:0 0 25px #22d3ee;animation:up .8s}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}.c{background:#0b1430e6;border:1px solid #22d3ee66;border-radius:14px;padding:16px;margin:8px 0;animation:up .6s both;overflow:auto}
+input,button{font:inherit;padding:12px;border-radius:8px;border:1px solid #22d3ee;background:#050a16;color:inherit;max-width:100%}button{background:#22d3ee;color:#00121a;cursor:pointer;font-weight:700;transition:.2s}button:hover{transform:scale(1.06);box-shadow:0 0 20px #22d3ee}
+.scan{position:fixed;left:0;right:0;height:3px;background:#22d3ee;box-shadow:0 0 20px #22d3ee;animation:scan .7s linear}
+.UNREQUESTED{color:#ff6b6b;animation:up .5s,glow 1.2s 3}.PASS{color:#4ade80}.UNCERTAIN{color:#facc15}.big{font-size:32px;font-weight:700}table{width:100%;border-collapse:collapse}td{padding:6px;border-bottom:1px solid #ffffff1a}
+</style>
+<main><h1>CHANGEGUARD AI</h1><p style="text-align:center">The AI was asked to “Add a 10% discount”. What else did it change?</p>
+<div class="g"><div class="c"><b>Original</b><pre id="a"></pre></div><div class="c"><b>AI modified</b><pre id="b"></pre></div></div>
+<form class="c" id="f">Price ₹ <input id="p" type="number" step="any" min="0" value="1000" required> Discount % <input id="d" type="number" step="any" value="-10" required> <button>Verify behaviour</button></form>
+<div id="out"></div><div class="g" id="stats"></div>
+<div class="c"><b>History (from database)</b><table id="h"></table><button id="clr">Clear history</button></div></main>
+<script>
+const $=i=>document.getElementById(i);
+const api=async(u,o)=>{const r=await fetch(u,o),j=await r.json();if(!r.ok)throw Error(j.error);return j};
+const show=o=>o?o.error?"Error: "+o.error:JSON.stringify(o):"Request does not say";
+async function history(){const {runs,stats}=await api("/api/runs");
+ $("h").innerHTML=runs.map(r=>`<tr><td>#${+r.id}</td><td>₹${+r.price}</td><td>${+r.discount}%</td><td class="${r.verdict}">${r.verdict}</td></tr>`).join("");
+ $("stats").innerHTML=["UNREQUESTED","PASS","UNCERTAIN"].map(v=>`<div class="c ${v}" style="animation:none"><div class="big">${stats.find(s=>s.verdict===v)?.n||0}</div>${v}</div>`).join("")}
+$("f").onsubmit=async e=>{e.preventDefault();const s=document.createElement("div");s.className="scan";document.body.append(s);setTimeout(()=>s.remove(),700);
+ try{const r=await api("/api/verify",{method:"POST",body:JSON.stringify({price:+$("p").value,discount:+$("d").value})});
+ const test=r.expected&&r.changes.length?(r.expected.error?`assert.throws(() => checkout(${r.price}, ${r.discount}));`:`assert.equal(checkout(${r.price}, ${r.discount}).total, ${r.expected.total});\nassert.equal(checkout(${r.price}, ${r.discount}).tax, ${r.expected.tax});`):"";
+ $("out").innerHTML=`<div class="c ${r.verdict}"><div class="big">${r.verdict}</div>Original: ${show(r.before)}<br>Modified: ${show(r.after)}<br>Expected: ${show(r.expected)}</div><div class="c"><b>Change Receipt</b><br>You asked: 10% discount<br>This input: ${r.discount}%<br>${r.changes.join("<br>")||"No extra change detected"}${test?`<pre>${test}</pre>`:""}</div>`;history()}
+ catch(x){$("out").textContent=x.message}};
+$("clr").onclick=async()=>{await api("/api/runs",{method:"DELETE"});history()};
+api("/api/code").then(c=>{$("a").textContent=c.original;$("b").textContent=c.modified});history();
+</script></html>
